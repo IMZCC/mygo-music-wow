@@ -39,7 +39,9 @@ sequenceDiagram
 | 首次请求时检查配置 | `GET /v1/status` | 校验密钥与 `type: wow`。状态按服务地址和密钥短时缓存，配置变化后重新读取。 |
 | `home()` | `GET /v1/playlist/recommended` | 将推荐结果放入首页歌单卡片。推荐接口不可用或结果为空时，如音源提供公共歌单，则查询 `GET /v1/playlist/list`。 |
 | `playlists()` | `GET /v1/user/playlist/list` | 读取有状态音源的账号歌单。使用 `favorite` 区分个人歌单和收藏歌单。 |
-| `liked({offset})` | `GET /v1/user/favorite/tracks` | 在歌单广场下方的「我的收藏」入口，以 MyGO 原生歌单展示 Wow 账号收藏的歌曲。 |
+| `liked({offset})` | `GET /v1/user/favorite/tracks` | 首次打开或刷新时读取 Wow 返回的收藏列表，每批最多 100 首。MyGO 滚动加载时按 `offset` 从同一份列表取下一批。可加载的总数取决于 Wow 返回的曲目数。 |
+| `isLiked({ids})` | `GET /v1/user/favorite/tracks` | 共用收藏列表和本次刷新后的成功写入结果，批量返回歌曲的爱心状态。Wow 未返回且没有本地写入记录的歌曲显示为空心。 |
+| `like({id, on})` | `POST /v1/track/favorite` | 需要有状态音源支持 `trackFavorite`。提交 `{id, status: on}`，确认成功和状态一致后同步分页快照，匹配 MyGO 对已加载列表的插入或移除。 |
 | `playlist({id})` | `GET /v1/playlist/detail?id=…` | 使用 `coverUrl`、`description`、`creator.name` 和 `trackCount` 填充歌单信息，映射 `tracks` 供 MyGO 展示和播放。 |
 | `browse({page})` 的每日推荐 | `GET /v1/track/daily` | 将对应音源返回的曲目映射为独立浏览页。 |
 | `stations()` 和 `stationNext({id})` | `GET /v1/status` 和 `GET /v1/track/roam` | 按音源能力提供歌曲漫游电台。由 MyGO 开始播放和按需补充曲目。 |

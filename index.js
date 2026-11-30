@@ -56,7 +56,11 @@ function checkCode(code, path) {
   throw new Error(`Wow Origin 请求失败（${path}，状态码 ${code}）。`);
 }
 
-async function wowGet(path, { base, key }, params = {}) {
+function wowGet(path, settings, params) {
+  return wowRequest(path, settings, { params });
+}
+
+async function wowRequest(path, { base, key }, { params = {}, json } = {}) {
   const url = new URL(path, base);
   for (const [name, value] of Object.entries(params)) {
     url.searchParams.set(name, String(value));
@@ -65,7 +69,13 @@ async function wowGet(path, { base, key }, params = {}) {
   let response;
   try {
     response = await fetch(url.href, {
-      headers: { Authorization: key, Accept: "application/json" },
+      headers: {
+        Authorization: key,
+        Accept: "application/json",
+        ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      method: json === undefined ? "GET" : "POST",
+      body: json === undefined ? undefined : JSON.stringify(json),
       redirect: "error",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -281,15 +291,74 @@ export async function browse({ page }) {
 }
 
 // 收藏歌曲和歌单
+const LIKED_PAGE_SIZE = 100;
+let favorites;
+
+function favoritesFor(settings) {
+  if (favorites?.base !== settings.base || favorites.key !== settings.key) {
+    favorites = { ...settings, changes: new Map() };
+  }
+  return favorites;
+}
+
+function favoriteSnapshot(state, refresh = false) {
+  if (refresh || !state.snapshot) {
+    const snapshot = discoveryTracks(state, "user/favorite/tracks", "收藏").then((tracks) => ({
+      tracks,
+      ids: new Set(tracks.map(({ id }) => id)),
+    })).catch((error) => {
+      if (state.snapshot === snapshot) state.snapshot = undefined;
+      throw error;
+    });
+    state.snapshot = snapshot;
+  }
+  return state.snapshot;
+}
+
 export async function liked({ offset = 0 } = {}) {
   const settings = config();
+  const state = favoritesFor(settings);
   const status = await statusFor(settings);
   if (status.stateless || !hasCapability(status, "favoriteTracks")) {
     throw fail("unsupported", "当前 Wow 音源不提供收藏歌曲。");
   }
 
-  const tracks = await discoveryTracks(settings, "user/favorite/tracks", "收藏");
-  return { tracks: tracks.slice(offset), more: false };
+  if (offset === 0) state.changes = new Map();
+  const changes = state.changes;
+  const { tracks } = await favoriteSnapshot(state, offset === 0);
+  // MyGO inserts successful likes at the front and includes them in its offset.
+  const prepended = [...changes.values()].filter(Boolean).length;
+  const start = Math.max(0, offset - prepended);
+  const remaining = changes.size ? tracks.filter(({ id }) => !changes.has(id)) : tracks;
+  const end = start + LIKED_PAGE_SIZE;
+  return { tracks: remaining.slice(start, end), more: end < remaining.length };
+}
+
+export async function isLiked({ ids }) {
+  const settings = config();
+  const state = favoritesFor(settings);
+  const status = await statusFor(settings);
+  if (status.stateless || !hasCapability(status, "favoriteTracks")) {
+    throw fail("unsupported", "当前 Wow 音源不提供收藏歌曲。");
+  }
+
+  const snapshot = await favoriteSnapshot(state);
+  return Object.fromEntries(ids.map((id) => [id, state.changes.get(id) ?? snapshot.ids.has(id)]));
+}
+
+export async function like({ id, on }) {
+  const settings = config();
+  const state = favoritesFor(settings);
+  const status = await statusFor(settings);
+  if (status.stateless || !hasCapability(status, "trackFavorite")) {
+    throw fail("unsupported", "当前 Wow 音源不支持收藏或取消收藏歌曲。");
+  }
+
+  const result = await wowRequest("track/favorite", settings, { json: { id, status: on } });
+  if (result?.success !== true || result.status !== on) {
+    throw new Error(on ? "Wow Origin 未能收藏此歌曲。" : "Wow Origin 未能取消收藏此歌曲。");
+  }
+  state.changes = new Map(state.changes).set(id, on);
 }
 
 export async function playlists() {
