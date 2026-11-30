@@ -1,0 +1,32 @@
+{
+  "id": "wow-plugin",
+  "name": "wow-plugin",
+  "version": "0.2.0",
+  "minAppVersion": "0.1.26",
+  "main": "index.js",
+  "playback": "stream",
+  "navigation": [
+    { "builtin": "home" },
+    { "title": "每日推荐", "page": "wow-plugin:daily", "icon": "calendar" },
+    { "title": "歌曲漫游", "builtin": "stations", "icon": "radio" },
+    { "title": "榜单", "page": "charts", "icon": "chart" },
+    { "title": "歌单广场", "page": "playlist-square", "icon": "playlist" },
+    { "title": "我的收藏", "builtin": "liked" }
+  ],
+  "permissions": {
+    "network": ["*"]
+  },
+  "settings": [
+    {
+      "key": "wowUrl",
+      "label": "Wow 服务地址",
+      "help": "填写 Wow 服务的 HTTP(S) 地址，可带 /v1 后缀。"
+    },
+    {
+      "key": "apiKey",
+      "type": "password",
+      "label": "Wow API 密钥",
+      "help": "填写所选 Wow 音源的访问密钥，然后保存更改。"
+    }
+  ]
+}
